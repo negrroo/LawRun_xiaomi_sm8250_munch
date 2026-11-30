@@ -16,6 +16,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang-14 lld-14 llvm-14 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi bc bison flex libssl-dev libelf-dev zip python3 ccache jq
+          for t in ar nm objcopy objdump strip readelf ranlib size strings; do sudo ln -sf /usr/bin/llvm-$t-14 /usr/local/bin/llvm-$t; done
+          sudo ln -sf /usr/bin/ld.lld-14 /usr/local/bin/ld.lld
+          sudo ln -sf /usr/bin/clang-14 /usr/local/bin/clang
       - name: Build
         run: |
           export ARCH=arm64 SUBARCH=arm64 KBUILD_BUILD_USER=negrroo KBUILD_BUILD_HOST=lawrun
