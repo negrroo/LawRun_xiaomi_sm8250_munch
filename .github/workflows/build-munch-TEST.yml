@@ -1,0 +1,62 @@
+name: TEST build munch (Poco F4) installer (LineageOS 4.19.325 base, BETA)
+on:
+  push:
+    branches: [lawrun-munch]
+  workflow_dispatch:
+env:
+  VER: '01.0-BETA-TEST'
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-14 lld-14 llvm-14 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi bc bison flex libssl-dev libelf-dev zip python3 ccache jq
+      - name: Build
+        run: |
+          export ARCH=arm64 SUBARCH=arm64 KBUILD_BUILD_USER=negrroo KBUILD_BUILD_HOST=lawrun
+          M="make O=out ARCH=arm64 CC=clang-14 LD=ld.lld-14 AR=llvm-ar-14 NM=llvm-nm-14 OBJCOPY=llvm-objcopy-14 OBJDUMP=llvm-objdump-14 STRIP=llvm-strip-14 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
+          $M vendor/kona-perf_defconfig vendor/debugfs.config vendor/xiaomi/sm8250-common.config vendor/xiaomi/munch.config
+          scripts/config --file out/.config -d CC_WERROR --set-str LOCALVERSION "-LawRun"
+          yes '' | $M oldconfig
+          $M -j$(nproc) KCFLAGS='-w -Wno-error' Image.gz vendor/qcom/kona.dtb vendor/qcom/kona-v2.dtb vendor/qcom/kona-v2.1.dtb 2>&1 | tee build.log; test ${PIPESTATUS[0]} -eq 0
+          ls -la out/arch/arm64/boot/ out/arch/arm64/boot/dts/vendor/qcom/kona*.dtb
+      - name: Package into his installer
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          d = json.load(urllib.request.urlopen("https://api.kde-look.org/ocs/v1/content/data/2046467?format=json"))["data"][0]
+          for i in range(1, 80):
+              if d.get("downloadname%d" % i) == "LawRun-8250-05.0.zip":
+                  open("template_url.txt", "w").write(d["downloadlink%d" % i]); break
+          PY
+          curl -sL -o template.zip "$(cat template_url.txt)"
+          mkdir pkg && cd pkg && unzip -q ../template.zip
+          sed -i 's/^device.name30=apolloin$/device.name30=apolloin\ndevice.name31=munch\ndevice.name32=munchin/' anykernel.sh
+          mv LawRun-Kernel/Check/alioth LawRun-Kernel/Check/munch
+          mv LawRun-Kernel/Devices/alioth LawRun-Kernel/Devices/munch
+          sed -i 's#Check/alioth#Check/munch#g; s#Devices/alioth#Devices/munch#g' LawRun-Kernel/Setup/*.sh
+          sed -i 's/^version=.*/version=v${VER}/' LawRun-Kernel/Devices/munch/LawRun/module.prop
+          sed -i "s/setprop lawrun.kernel.name .*/setprop lawrun.kernel.name \"LawRun_v${VER}\"/" LawRun-Kernel/Devices/munch/LawRun/service.sh
+          cat ../out/arch/arm64/boot/Image.gz \
+              ../out/arch/arm64/boot/dts/vendor/qcom/kona.dtb \
+              ../out/arch/arm64/boot/dts/vendor/qcom/kona-v2.dtb \
+              ../out/arch/arm64/boot/dts/vendor/qcom/kona-v2.1.dtb > LawRun-Kernel/kernel/Old/Image.gz-dtb
+          echo "v${VER} | BETA TEST-Build LineageOS 4.19.325 | munch | $(date +%Y-%m-%d)" > version
+          NAME=TEST-LawRun-8250-munch-${VER}.zip
+          zip -qr9 ../$NAME . -x '.git*'
+          cd ..
+          grep -rn alioth pkg/LawRun-Kernel/Setup pkg/anykernel.sh | grep -v 'device.name1[78]' || true
+          ls -la $NAME; md5sum $NAME
+          mkdir outpkg && mv $NAME outpkg/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TEST-LawRun-8250-munch-${{ env.VER }}
+          path: |
+            outpkg/*.zip
+            build.log
