@@ -3492,14 +3492,14 @@ static void walk_mm(struct mm_walk_args *args, struct mm_struct *mm)
 			goto contended;
 		}
 #endif
-		if (!down_read_trylock(&mm->mmap_sem)) {
+		if (!down_read_trylock(&mm->mmap_lock)) {
 			args->mm_stats[MM_LOCK_CONTENTION]++;
 			goto contended;
 		}
 
 		err = walk_page_range(start, end, &walk);
 
-		up_read(&mm->mmap_sem);
+		up_read(&mm->mmap_lock);
 
 		reset_batch_size(lruvec, args);
 contended:

@@ -2426,6 +2426,13 @@ long _do_fork(struct kernel_clone_args *args)
 		get_task_struct(p);
 	}
 
+	if (IS_ENABLED(CONFIG_LRU_GEN) && !(clone_flags & CLONE_VM)) {
+		/* lock the task to synchronize with memcg migration */
+		task_lock(p);
+		lru_gen_add_mm(p->mm);
+		task_unlock(p);
+	}
+
 	wake_up_new_task(p);
 
 	/* forking complete and child started to run, tell ptracer */
@@ -2443,13 +2450,6 @@ long _do_fork(struct kernel_clone_args *args)
 
 bool legacy_clone_args_valid(const struct kernel_clone_args *kargs)
 {
-
-	if (IS_ENABLED(CONFIG_LRU_GEN) && !(clone_flags & CLONE_VM)) {
-		/* lock the task to synchronize with memcg migration */
-		task_lock(p);
-		lru_gen_add_mm(p->mm);
-		task_unlock(p);
-	}
 
 	/* clone(CLONE_PIDFD) uses parent_tidptr to return a pidfd */
 	if ((kargs->flags & CLONE_PIDFD) &&
