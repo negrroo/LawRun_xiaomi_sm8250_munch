@@ -1,7 +1,7 @@
 name: TEST build munch (Poco F4) installer (LineageOS 4.19.325 base, BETA)
 on:
   push:
-    branches: [lawrun-munch]
+    branches: [lawrun_boot]
   workflow_dispatch:
 env:
   VER: '01.0-BETA-TEST'
